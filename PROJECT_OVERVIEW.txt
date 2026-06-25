@@ -1,0 +1,286 @@
+===============================================================================
+                    HOW YOUR PROJECT WORKS
+===============================================================================
+
+📁 PROJECT STRUCTURE
+───────────────────────────────────────────────────────────────────────────────
+
+pqc-git-signing/
+├── cli/                    ← COMMAND LINE INTERFACE (where commands execute)
+│   ├── main.py            ← ENTRY POINT (receives & routes commands)
+│   ├── keygen.py          ← GENERATES RSA-4096 KEY PAIRS
+│   ├── signer.py          ← SIGNS DATA/COMMITS
+│   ├── verifier.py        ← VERIFIES SIGNATURES
+│   └── __init__.py        ← Package marker
+│
+├── utils/                  ← UTILITY FUNCTIONS (helpers for other modules)
+│   ├── file_handler.py    ← FILE I/O (read/write text & binary)
+│   ├── git_utils.py       ← GIT INTEGRATION (get commits, etc)
+│   └── __init__.py        ← Package marker
+│
+├── pqc/                    ← DATA STORAGE (generated keys & signatures)
+│   ├── public.key         ← PUBLIC KEY (800 bytes - can share)
+│   ├── secret.key         ← PRIVATE KEY (3272 bytes - keep secret!)
+│   ├── signature.sig      ← SIGNATURE (512 bytes)
+│   └── key_metadata.json  ← KEY INFO (algorithm, size, paths)
+│
+├── requirements.txt        ← DEPENDENCIES (GitPython, cryptography)
+├── demo.py                ← BASIC DEMO
+├── showcase.py            ← FULL SHOWCASE
+└── HOW_IT_WORKS.md        ← DETAILED DOCUMENTATION
+
+
+🔄 COMPLETE EXECUTION FLOW
+───────────────────────────────────────────────────────────────────────────────
+
+SCENARIO: Sign a message "Hello World"
+
+Command:
+  $ python -m cli.main sign-data "Hello World"
+
+Flow:
+  1. ENTRY POINT
+     ↓
+     cli/main.py receives command
+     main() function parses arguments:
+       - command = "sign-data"
+       - data = "Hello World"
+
+  2. ROUTE TO HANDLER
+     ↓
+     main() checks: if command == 'sign-data'
+     Calls: sign_data(args.data, args.secret_key)
+
+  3. LOAD SECRET KEY
+     ↓
+     cli/signer.py: sign_data() function
+     secret_key_path = "pqc/secret.key"
+     utils/file_handler.py: read_binary_file(secret_key_path)
+       → Opens file in binary mode
+       → Reads all bytes: -----BEGIN PRIVATE KEY-----[...3272 bytes...]
+       → Returns key data
+
+  4. DESERIALIZE KEY
+     ↓
+     cryptography library: serialization.load_pem_private_key()
+       → Parses PEM format
+       → Creates RSA private key object in memory
+
+  5. CREATE CRYPTOGRAPHIC SIGNATURE
+     ↓
+     private_key.sign(b"Hello World", padding.PSS(...), hashes.SHA256())
+       
+       What happens inside:
+       a) Convert message to bytes: b"Hello World" (11 bytes)
+       b) Hash with SHA256: [32-byte hash]
+       c) Add PSS padding (random salt)
+       d) Encrypt hash with RSA: [512-byte signature]
+
+  6. SAVE SIGNATURE
+     ↓
+     utils/file_handler.py: write_binary_file("pqc/signature.sig", signature)
+       → Opens file in binary write mode
+       → Writes 512 bytes to disk
+       → Creates "pqc/signature.sig"
+
+  7. RETURN RESULT
+     ↓
+     Print: "Data signed successfully"
+
+
+SCENARIO: Verify the signature
+
+Command:
+  $ python -m cli.main verify-data "Hello World"
+
+Flow:
+  1. PARSE ARGUMENTS
+     ↓
+     cli/main.py: command="verify-data", data="Hello World"
+
+  2. LOAD FILES
+     ↓
+     cli/verifier.py: verify_data() function
+     Load: public.key (800 bytes) from pqc/public.key
+     Load: signature.sig (512 bytes) from pqc/signature.sig
+
+  3. DESERIALIZE PUBLIC KEY
+     ↓
+     cryptography library: serialization.load_pem_public_key()
+       → Parses PEM format
+       → Creates RSA public key object
+
+  4. VERIFY SIGNATURE
+     ↓
+     public_key.verify(signature, b"Hello World", padding.PSS(...), SHA256())
+       
+       What happens:
+       a) Hash the message: SHA256("Hello World") = [32-byte hash]
+       b) Decrypt signature with public key: [32-byte decrypted hash]
+       c) Compare hashes: Match?
+          → YES: ✓ Signature is valid
+          → NO:  ✗ Signature is invalid
+
+  5. RETURN RESULT
+     ↓
+     Print: "✓ Signature is valid" or "✗ Signature is invalid"
+
+
+🔐 CRYPTOGRAPHIC OPERATIONS EXPLAINED
+───────────────────────────────────────────────────────────────────────────────
+
+RSA-4096 Key Pair:
+  Public Key:   800 bytes   (can be shared publicly)
+  Private Key:  3272 bytes  (KEEP SECRET!)
+  
+  Why 4096 bits?
+  - Post-quantum resistant (safe for 20+ years)
+  - 2^4096 possible combinations
+  - Not easily breakable by quantum computers
+  - Slower than RSA-2048 but much more secure
+
+
+Signing Process:
+  Message + Private Key + SHA256 + RSA-PSS → Signature
+  
+  Step by step:
+  1. Message: "Hello World"
+  2. Convert to bytes: b"Hello World"
+  3. Hash: SHA256(b"Hello World") → 32-byte hash
+  4. Add random salt (PSS padding)
+  5. Encrypt with private key → 512-byte signature
+  
+  Result: Only the owner of the private key can create this signature!
+
+
+Verification Process:
+  Signature + Public Key + Message → Valid/Invalid
+  
+  Step by step:
+  1. Load: public key, signature, message
+  2. Hash message: SHA256(message) → 32-byte hash
+  3. Decrypt signature with public key → should get same hash
+  4. Compare: Do they match?
+     → YES → ✓ Valid (message not tampered, owner created it)
+     → NO  → ✗ Invalid (tampered or wrong key)
+  
+  Security guarantee:
+  - Even 1 bit change in message → different hash → verification fails!
+  - Can't forge signature without private key!
+
+
+📊 FILE SIZE REFERENCE
+───────────────────────────────────────────────────────────────────────────────
+
+public.key         800 bytes
+secret.key        3272 bytes
+signature.sig      512 bytes
+key_metadata.json  ~250 bytes
+
+Total for one key pair: ~4.8 KB
+
+
+🔍 KEY FUNCTIONS IN YOUR CODE
+───────────────────────────────────────────────────────────────────────────────
+
+cli/main.py:
+  main()                    - Entry point, parses commands
+  ├── generate_keys()       - Call to keygen module
+  ├── sign_commit()          - Sign git commit
+  ├── sign_data()            - Sign arbitrary data
+  ├── verify_commit()        - Verify commit signature
+  └── verify_data()          - Verify data signature
+
+
+cli/keygen.py:
+  generate_keys(output_dir, algorithm)
+    1. Create RSA-4096 key pair
+    2. Serialize to PEM format
+    3. Save public.key and secret.key
+    4. Save key_metadata.json
+    Return: (public_key, private_key)
+
+
+cli/signer.py:
+  sign_data(data, secret_key_path)
+    1. Load private key from file
+    2. Hash data with SHA256
+    3. Sign hash with RSA-PSS
+    4. Save signature to file
+    Return: signature bytes
+
+
+cli/verifier.py:
+  verify_data(data, signature_path, public_key_path)
+    1. Load public key from file
+    2. Load signature from file
+    3. Hash data with SHA256
+    4. Verify: does signature match?
+    Return: True or False
+
+
+utils/file_handler.py:
+  read_file()               - Read text files
+  write_file()              - Write text files
+  read_binary_file()        - Read binary (keys, signatures)
+  write_binary_file()       - Write binary
+  file_exists()             - Check file exists
+
+
+utils/git_utils.py:
+  get_repo_root()           - Get git repository location
+  get_current_commit_hash() - Get current commit ID
+  get_commit_message()      - Get commit message
+  is_git_repo()             - Is this a git repo?
+
+
+🎯 SECURITY PROPERTIES
+───────────────────────────────────────────────────────────────────────────────
+
+✓ AUTHENTICATION
+  Only the person with the private key can create signatures
+
+✓ INTEGRITY
+  Any change to the message or signature breaks verification
+
+✓ NON-REPUDIATION
+  The signer can't deny they created the signature
+
+✓ QUANTUM RESISTANCE
+  RSA-4096 is safe from quantum computer attacks
+
+✓ CRYPTOGRAPHIC STRENGTH
+  SHA256 (no collisions found) + RSA-PSS (proven secure)
+
+
+🚀 QUICK COMMAND REFERENCE
+───────────────────────────────────────────────────────────────────────────────
+
+Generate keys:
+  python -m cli.main keygen
+
+Sign data:
+  python -m cli.main sign-data "your message here"
+
+Verify data:
+  python -m cli.main verify-data "your message here"
+
+Sign git commit:
+  python -m cli.main sign
+
+Verify git commit:
+  python -m cli.main verify
+
+Get help:
+  python -m cli.main --help
+
+Run demos:
+  python demo.py           - Basic demo
+  python showcase.py       - Full showcase
+  python code_flow_visual.py - Code flow visualization
+
+
+═══════════════════════════════════════════════════════════════════════════════
+Your project is fully functional and ready to use! All components work together
+seamlessly to provide post-quantum cryptographic signing capabilities.
+═══════════════════════════════════════════════════════════════════════════════

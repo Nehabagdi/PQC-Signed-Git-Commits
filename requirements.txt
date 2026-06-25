@@ -1,0 +1,4 @@
+GitPython>=3.1.0
+cryptography>=41.0.0
+# ML-DSA support (optional): pip install liboqs-python>=0.9.0
+

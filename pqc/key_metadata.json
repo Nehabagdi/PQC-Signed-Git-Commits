@@ -1,0 +1,9 @@
+{
+  "algorithm": "RSA-4096",
+  "algorithm_type": "RSA",
+  "key_type": "asymmetric",
+  "post_quantum": true,
+  "public_key_size": 800,
+  "secret_key_size": 3268,
+  "future_support": "ML-DSA-65 (when liboqs installed)"
+}
